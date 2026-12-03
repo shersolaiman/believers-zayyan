@@ -1,25 +1,64 @@
-import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
-import { Streamdown } from 'streamdown';
+import { useMemo, useState } from "react";
+import { Link } from "wouter";
+import { CheckCircle2, ChevronDown, Menu, PackageCheck, Plus, ShieldCheck, ShoppingBag, Truck, X } from "lucide-react";
+import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
+import "./store.css";
 
-/**
- * All content in this page are only for example, replace with your own feature implementation
- * When building pages, remember your instructions in Frontend Workflow, Frontend Best Practices, Design Guide and Common Pitfalls
- */
+type Product = { id:number; sku:string; name:string; nameEn:string; price:number; compareAt:number; stock:number; imageUrl:string; description:string; category:string; isActive:number };
+type Line = { product:Product; quantity:number };
+const money = (n:number) => `${new Intl.NumberFormat("bn-BD").format(n)}৳`;
+
 export default function Home() {
-  // If theme is switchable in App.tsx, we can implement theme toggling like this:
-  // const { theme, toggleTheme } = useTheme();
+  const catalog = trpc.shop.catalog.useQuery();
+  const settings = trpc.shop.settings.useQuery();
+  const [cart,setCart] = useState<Line[]>([]);
+  const [selected,setSelected] = useState<Product|null>(null);
+  const [checkout,setCheckout] = useState(false);
+  const [menu,setMenu] = useState(false);
+  const [done,setDone] = useState<{orderNo:string;total:number}|null>(null);
+  const [zone,setZone] = useState<"dhaka"|"outside">("dhaka");
+  const createOrder = trpc.shop.createOrder.useMutation({
+    onSuccess:(r)=>{setDone({orderNo:r.orderNo,total:r.total});setCart([]);catalog.refetch();toast.success("অর্ডারটি গ্রহণ করা হয়েছে");},
+    onError:(e)=>toast.error(e.message),
+  });
+  const products = catalog.data ?? [];
+  const shop = settings.data;
+  const count = cart.reduce((a,x)=>a+x.quantity,0);
+  const subtotal = cart.reduce((a,x)=>a+x.product.price*x.quantity,0);
+  const delivery = zone==="dhaka"?(shop?.dhakaShipping??80):(shop?.outsideShipping??130);
+  const add = (product:Product) => { if(product.stock < 1){toast.error("এই ডিজাইনটি এখন স্টকে নেই");return;} setCart(items=>{const found=items.find(x=>x.product.sku===product.sku);return found?items.map(x=>x.product.sku===product.sku?{...x,quantity:Math.min(x.quantity+1,product.stock)}:x):[...items,{product,quantity:1}]});toast.success("কার্টে যোগ হয়েছে");setSelected(null); };
+  const quantity = (sku:string,delta:number) => setCart(items=>items.flatMap(x=>x.product.sku!==sku?x:(x.quantity+delta<=0?[]:[{...x,quantity:Math.min(x.quantity+delta,x.product.stock)}])));
+  const featured = products.find(p=>p.stock>0) ?? products[0];
 
-  return (
-    <div className="min-h-screen flex flex-col">
-      <main>
-        {/* Example: lucide-react for icons */}
-        <Loader2 className="animate-spin" />
-        Example Page
-        {/* Example: Streamdown for markdown rendering */}
-        <Streamdown>Any **markdown** content</Streamdown>
-        <Button variant="default">Example Button</Button>
-      </main>
-    </div>
-  );
+  return <div className="shop" id="home">
+    <div className="announcement">সারাদেশে হোম ডেলিভারি <span>•</span> পণ্য হাতে পেয়ে মূল্য পরিশোধ</div>
+    <header className="shop-header"><div className="header-inner">
+      <button className="icon-button mobile-menu" aria-label="মেনু" onClick={()=>setMenu(!menu)}>{menu?<X/>:<Menu/>}</button>
+      <a href="#home" className="wordmark"><span className="brand-symbol">BZ</span><span><b>{shop?.brandName??"Believers Zayyan"}</b><small>CALLIGRAPHY • COMFORT • CHARACTER</small></span></a>
+      <nav className={menu?"nav-links open":"nav-links"}><a href="#collection" onClick={()=>setMenu(false)}>কালেকশন</a><a href="#story" onClick={()=>setMenu(false)}>আমাদের শাল</a><a href="#faq" onClick={()=>setMenu(false)}>জিজ্ঞাসা</a></nav>
+      <button className="cart-trigger" onClick={()=>setCheckout(true)} aria-label="কার্ট"><ShoppingBag size={20}/><span>ব্যাগ</span><i>{count}</i></button>
+    </div></header>
+    <main>
+      <section className="hero-wrap"><div className="hero-copy"><div className="eyebrow"><span className="tiny-star">✳</span> শীতের নতুন কালেকশন · ১০টি নকশা</div><h1>নকশায় আলাদা,<br/><em>আরামে নিশ্চিন্ত।</em></h1><p>ক্যালিগ্রাফি ও উর্দু শায়েরীর নান্দনিক ছোঁয়া—দৈনন্দিন পোশাকে যোগ করুন একটুখানি স্বতন্ত্রতা।</p><div className="hero-price"><strong>১,১৫০৳</strong><s>১,৭৯০৳</s><span>সীমিত কালেকশন</span></div><a className="button-primary" href="#collection">ডিজাইন বেছে নিন <span>↗</span></a><div className="hero-trust"><span><ShieldCheck size={15}/> ক্যাশ অন ডেলিভারি</span><span><Truck size={15}/> সারাদেশে পৌঁছে দিই</span></div></div>
+        <div className="hero-art">{featured?.imageUrl?<img src={featured.imageUrl} alt={featured.name} fetchPriority="high"/>:<div className="image-placeholder">১০টি স্বতন্ত্র নকশা</div>}<div className="hero-stamp"><span>১০</span><small>UNIQUE<br/>DESIGNS</small></div><div className="hero-caption"><span>THE WINTER EDIT</span><b>Calligraphy Shawl</b></div></div>
+      </section>
+      <div className="assurance-strip"><div><PackageCheck/><span><b>৩৫ × ৯০ ইঞ্চি</b><small>পরিপূর্ণ ড্রেপিং সাইজ</small></span></div><div><span className="loom-icon">▧</span><span><b>আড়ং-মিক্স কটন</b><small>তাঁতে বোনা, কোমল অনুভূতি</small></span></div><div><Truck/><span><b>হাতে পেয়ে পেমেন্ট</b><small>আগাম টাকা লাগবে না</small></span></div></div>
+      <section className="collection section-pad" id="collection"><div className="section-heading"><div><span className="eyebrow">THE SIGNATURE SERIES</span><h2>আপনার নকশা, আপনার গল্প</h2></div><p>প্রতিটি ডিজাইনে আলাদা ক্যালিগ্রাফি—একসাথে দেখুন, পছন্দ করুন।</p></div>
+        {catalog.isLoading?<div className="loading-grid">{Array.from({length:8},(_,i)=><div className="skeleton" key={i}/>)}</div>:catalog.error?<div className="empty-state">পণ্য লোড করা যায়নি। <button onClick={()=>catalog.refetch()}>আবার চেষ্টা করুন</button></div>:<div className="product-grid">{products.map(p=><article className="product-card" key={p.sku}>
+          <button className="product-photo" onClick={()=>setSelected(p)} aria-label={`${p.name} বিস্তারিত দেখুন`}><img src={p.imageUrl} alt={`${p.name} calligraphy shawl`} loading="lazy"/><span className="sku-chip">{p.sku}</span><span className="discount-chip">{Math.round((1-p.price/p.compareAt)*100)}% OFF</span></button>
+          <div className="product-info"><div className="name-row"><div><h3>{p.name}</h3><small>{p.nameEn}</small></div><span className="stock-dot" data-stock={p.stock>0?"yes":"no"}/></div><div className="card-price"><b>{money(p.price)}</b><s>{money(p.compareAt)}</s><small>আছে {p.stock>0?`${new Intl.NumberFormat("bn-BD").format(p.stock)} টি` :"নেই"}</small></div><button className="add-button" disabled={p.stock<1} onClick={()=>add(p)}>{p.stock>0?<><Plus size={16}/> কার্টে যোগ করুন</>:"স্টক আপডেটের অপেক্ষায়"}</button></div>
+        </article>)}</div>}
+      </section>
+      <section className="story-band" id="story"><div className="story-mark">BZ</div><div><span className="eyebrow">MADE TO BE WORN</span><h2>শুধু শাল নয়—<br/>আপনার নিজস্বতার ছোঁয়া।</h2><p>সাধারণ প্লেইন শালের ভিড়ে বেছে নিন ক্যালিগ্রাফি ও শায়েরীর নকশা। পাঞ্জাবি কিংবা ক্যাজুয়াল পোশাক—শীতের আড্ডা, অনুষ্ঠান, অথবা প্রিয়জনের উপহার; আপনার স্টাইলকে করে তুলুক আরও ব্যক্তিগত।</p></div><div className="story-note"><span>৩৫ × ৯০</span><small>ইঞ্চি</small><i>আড়ং-মিক্স কটন</i></div></section>
+      <section className="benefits section-pad"><div className="section-heading"><div><span className="eyebrow">THOUGHTFUL BY DESIGN</span><h2>বেছে নেওয়ার কারণ</h2></div></div><div className="benefit-grid"><div><span>01</span><h3>ভিড়ে আলাদা</h3><p>১০টি ডিজাইনের প্রতিটিতে আলাদা প্রিন্ট ও ক্যালিগ্রাফির আবহ।</p></div><div><span>02</span><h3>কোমল ও আরামদায়ক</h3><p>তাঁতে বোনা আড়ং-মিক্স কটন, ৩৫ × ৯০ ইঞ্চি ব্যবহারযোগ্য মাপ।</p></div><div><span>03</span><h3>বহুমুখী স্টাইল</h3><p>পাঞ্জাবি বা ক্যাজুয়াল—বিভিন্ন পোশাকের সঙ্গে মানিয়ে যায়।</p></div><div><span>04</span><h3>চিন্তাশীল উপহার</h3><p>বন্ধু, ভাই বা বাবার জন্য শীতজুড়ে ব্যবহারযোগ্য উপহারের ভাবনা।</p></div></div></section>
+      <section className="faq-wrap" id="faq"><div className="faq-title"><span className="eyebrow">GOOD TO KNOW</span><h2>প্রশ্ন থাকলে<br/>উত্তরও আছে।</h2></div><div className="faq-list"><details><summary>শালের কাপড় ও মাপ কী? <ChevronDown/></summary><p>রেফারেন্স পণ্যের তথ্য অনুযায়ী, এটি তাঁতে বোনা আড়ং-মিক্স কটনের শাল। মাপ ৩৫ × ৯০ ইঞ্চি।</p></details><details><summary>নকশায় কি কুরআনের আয়াত বা হাদিস আছে? <ChevronDown/></summary><p>রেফারেন্স পেইজে জানানো হয়েছে, নকশায় কুরআনের আয়াত বা হাদিস নয়; উর্দু বা আরবি হরফ ব্যবহার করা হয়েছে।</p></details><details><summary>ডেলিভারি চার্জ কত? <ChevronDown/></summary><p>ঢাকা শহরের মধ্যে {money(shop?.dhakaShipping??80)} এবং ঢাকার বাইরে {money(shop?.outsideShipping??130)}।</p></details><details><summary>অর্ডার করার সময় অগ্রিম দিতে হবে? <ChevronDown/></summary><p>না। ক্যাশ অন ডেলিভারিতে পণ্য হাতে পাওয়ার পরে মূল্য পরিশোধ করতে পারবেন।</p></details></div></section>
+      <footer className="shop-footer"><div className="footer-main"><a href="#home" className="wordmark"><span className="brand-symbol">BZ</span><span><b>{shop?.brandName??"Believers Zayyan"}</b><small>CALLIGRAPHY • COMFORT • CHARACTER</small></span></a><p>ক্যালিগ্রাফির নান্দনিকতা, আরামের সঙ্গে।</p><div className="footer-actions">{shop?.phone&&<a href={`tel:${shop.phone}`}>{shop.phone}</a>}<a href="#collection">কালেকশন দেখুন</a></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} Believers Zayyan</span><Link href="/admin">Admin</Link><span>রেফারেন্স পেইজের পণ্যের তথ্যের ভিত্তিতে</span></div></footer>
+    </main>
+    {selected&&<div className="overlay" role="presentation" onClick={()=>setSelected(null)}><section className="product-modal" role="dialog" aria-modal="true" aria-label={selected.name} onClick={e=>e.stopPropagation()}><button className="close-button" onClick={()=>setSelected(null)} aria-label="বন্ধ"><X/></button><img src={selected.imageUrl} alt={selected.name}/><div><span className="eyebrow">{selected.sku} · {selected.nameEn}</span><h2>{selected.name}</h2><div className="modal-price">{money(selected.price)} <s>{money(selected.compareAt)}</s></div><p>{selected.description}</p><ul><li>তাঁতে বোনা আড়ং-মিক্স কটন</li><li>৩৫ × ৯০ ইঞ্চি</li><li>ক্যাশ অন ডেলিভারি</li></ul><button className="button-primary" disabled={selected.stock<1} onClick={()=>add(selected)}>{selected.stock>0?"কার্টে যোগ করুন":"স্টক আপডেটের অপেক্ষায়"}</button></div></section></div>}
+    {checkout&&<div className="overlay" role="presentation" onClick={()=>{setCheckout(false);setDone(null)}}><section className="cart-modal" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}><div className="cart-head"><div><span className="eyebrow">YOUR ORDER</span><h2>{done?"অর্ডার সম্পন্ন":"আপনার শপিং ব্যাগ"}</h2></div><button className="close-button" onClick={()=>{setCheckout(false);setDone(null)}} aria-label="বন্ধ"><X/></button></div>
+      {done?<div className="order-success"><CheckCircle2 size={46}/><h3>ধন্যবাদ, অর্ডারটি পেয়েছি!</h3><p>অর্ডার নম্বর <b>{done.orderNo}</b></p><p>সর্বমোট: <b>{money(done.total)}</b> · পণ্য হাতে পেয়ে পরিশোধ করুন।</p><button className="button-primary" onClick={()=>{setCheckout(false);setDone(null)}}>কেনাকাটা চালিয়ে যান</button></div>:cart.length===0?<div className="empty-state">আপনার ব্যাগ এখন খালি। <a href="#collection" onClick={()=>setCheckout(false)}>ডিজাইন দেখুন</a></div>:<div className="cart-layout"><div className="cart-lines">{cart.map(line=><div className="cart-line" key={line.product.sku}><img src={line.product.imageUrl} alt=""/><div className="line-description"><b>{line.product.name}</b><small>{line.product.sku} · {money(line.product.price)}</small><div className="qty-control"><button onClick={()=>quantity(line.product.sku,-1)} aria-label="এক কমান">−</button><span>{new Intl.NumberFormat("bn-BD").format(line.quantity)}</span><button onClick={()=>quantity(line.product.sku,1)} aria-label="এক বাড়ান">+</button></div></div><b>{money(line.product.price*line.quantity)}</b></div>)}
+      <div className="cart-form"><h3>ডেলিভারি তথ্য</h3><div className="form-grid"><label>আপনার নাম<input id="customerName" required minLength={2} placeholder="নাম লিখুন"/></label><label>মোবাইল নম্বর<input id="customerPhone" required type="tel" placeholder="01XXXXXXXXX"/></label><label className="full-field">সম্পূর্ণ ঠিকানা<textarea id="customerAddress" required minLength={8} placeholder="বাড়ি, রোড, এলাকা"/></label><label>জেলা / শহর<input id="customerDistrict" required placeholder="যেমন: ঢাকা"/></label><label>ডেলিভারি এলাকা<select value={zone} onChange={e=>setZone(e.target.value as "dhaka"|"outside")}><option value="dhaka">ঢাকা শহরের মধ্যে — {money(shop?.dhakaShipping??80)}</option><option value="outside">ঢাকার বাইরে — {money(shop?.outsideShipping??130)}</option></select></label><label className="full-field">অতিরিক্ত তথ্য (ঐচ্ছিক)<textarea id="customerNote" placeholder="ডেলিভারির সুবিধাজনক সময় ইত্যাদি"/></label></div></div></div><aside className="order-summary"><h3>অর্ডার সারাংশ</h3><div><span>পণ্যের দাম</span><b>{money(subtotal)}</b></div><div><span>ডেলিভারি</span><b>{money(delivery)}</b></div><div className="summary-total"><span>মোট</span><b>{money(subtotal+delivery)}</b></div><p><ShieldCheck size={15}/> হাতে পেয়ে পেমেন্ট · কোনো অগ্রিম নেই</p><button className="button-primary full-button" disabled={createOrder.isPending} onClick={()=>{const value=(id:string)=> (document.getElementById(id) as HTMLInputElement|HTMLTextAreaElement|null)?.value.trim()??"";if(!value("customerName")||!value("customerPhone")||!value("customerAddress")||!value("customerDistrict")){toast.error("সব প্রয়োজনীয় তথ্য পূরণ করুন");return;}createOrder.mutate({customerName:value("customerName"),phone:value("customerPhone"),address:value("customerAddress"),district:value("customerDistrict"),shippingZone:zone,note:value("customerNote"),items:cart.map(x=>({sku:x.product.sku,quantity:x.quantity}))})}}>{createOrder.isPending?"অর্ডার পাঠানো হচ্ছে…":"ক্যাশ অন ডেলিভারি অর্ডার"}</button><small>অর্ডার দিলে আমরা ফোনে যোগাযোগ করে নিশ্চিত করব।</small></aside></div>}
+    </section></div>}
+  </div>;
 }

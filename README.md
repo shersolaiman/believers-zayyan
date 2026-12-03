@@ -1,4 +1,4 @@
-# Believers Zaayan
+# Believers Zayyan
 
 React / Express / tRPC / Drizzle starter, adapted from the Sandbox web-db-user template.
 
